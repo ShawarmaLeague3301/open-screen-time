@@ -35,7 +35,7 @@ It is the privacy-first counterpart to the EarnFM "Screen Time" app (Tauri/Rust,
 
 ## Run it
 
-**Prebuilt exe** — `dist\OpenScreenTime.exe` (portable single file, about 10 MB, no install, no admin rights). Double-click it.
+**Prebuilt exe** — download [OpenScreenTime.exe](https://github.com/ShawarmaLeague3301/open-screen-time/releases/download/v0.1.0/OpenScreenTime.exe) from the [v0.1.0 release](https://github.com/ShawarmaLeague3301/open-screen-time/releases/tag/v0.1.0) (portable single file, about 10 MB, no install, no admin rights). Double-click it.
 
 **From source** (needs Python 3.11+ with Tk, which the python.org Windows installer includes):
 
