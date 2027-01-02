@@ -18,7 +18,7 @@ jobs:
             asset: OpenScreenTime.exe
           - os: ubuntu-22.04
             asset: OpenScreenTime-linux-x86_64
-          - os: macos-14
+          - os: macos-15
             asset: OpenScreenTime-macos-arm64.zip
           - os: macos-15-intel
             asset: OpenScreenTime-macos-x64.zip
@@ -47,8 +47,10 @@ jobs:
           set -euo pipefail
           PY=python
           if [ "$RUNNER_OS" = "Linux" ]; then PY=.venv/bin/python; fi
+          "$PY" --version
           "$PY" -c "import tkinter; print('Tk', tkinter.TkVersion)"
           "$PY" -m pip install --upgrade pip pyinstaller
+          "$PY" -m unittest discover -s tests
           "$PY" build.py
 
       - name: Package and smoke-test
