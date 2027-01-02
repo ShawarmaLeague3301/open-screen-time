@@ -272,6 +272,23 @@ def idle_seconds() -> float:
     return float(info.idle) / 1000.0
 
 
+_OWN_WINDOW_CLASSES = frozenset({"openscreentime"})
+
+
+def _is_self_window(app: str | None, pid: int) -> bool:
+    """True when the foreground window belongs to this tracker.
+
+    pid catches applications that publish _NET_WM_PID. Tk 8.6 does not publish it, so the
+    tracker's own Tk root sets its WM_CLASS to OpenScreenTime and is matched by class too.
+    """
+    if pid > 0 and pid == os.getpid():
+        return True
+    if not app:
+        return False
+    name = app.strip().replace("\\", "/").rsplit("/", 1)[-1].lower()
+    return name in _OWN_WINDOW_CLASSES
+
+
 def probe() -> Probe:
     """Sample the foreground app and idle time for one tick. Never raises."""
     if not IS_LINUX:
@@ -281,7 +298,7 @@ def probe() -> Probe:
     except Exception:
         # A probe failure must fail closed: credit nothing this tick rather than crash the UI.
         return Probe(app=None, idle_secs=0.0)
-    return Probe(app=app, idle_secs=idle_seconds(), is_self=(pid > 0 and pid == os.getpid()))
+    return Probe(app=app, idle_secs=idle_seconds(), is_self=_is_self_window(app, pid))
 
 
 def own_process_names() -> tuple[str, ...]:

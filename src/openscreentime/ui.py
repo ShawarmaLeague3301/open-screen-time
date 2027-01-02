@@ -1932,7 +1932,9 @@ class MainWindow:
 
 def run_ui(base: Path, start_minimized: bool = False) -> int:
     enable_dpi_awareness()
-    root = tk.Tk()
+    # X11 WM_CLASS from the root: Tk 8.6 publishes no _NET_WM_PID, so the tracker's Linux probe
+    # recognises its own window by a class name no other Tk app uses.
+    root = tk.Tk(className="OpenScreenTime") if host.IS_LINUX else tk.Tk()
     MainWindow(root, base, start_minimized=start_minimized)
     root.mainloop()
     return 0
