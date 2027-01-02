@@ -1,0 +1,134 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            display: ""
+          - os: ubuntu-24.04
+            display: ":99"
+          - os: macos-latest
+            display: ""
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python (Windows / macOS)
+        if: runner.os != 'Linux'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Linux desktop test dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-tk tk8.6 xvfb openbox x11-utils libxss1 libglib2.0-0
+
+      - name: Start virtual X display (Xvfb + openbox)
+        if: runner.os == 'Linux'
+        run: |
+          Xvfb :99 -screen 0 1280x800x24 -nolisten tcp >/tmp/xvfb.log 2>&1 &
+          sleep 1
+          DISPLAY=:99 openbox >/tmp/openbox.log 2>&1 &
+          sleep 1
+          DISPLAY=:99 xdpyinfo | head -n 3
+
+      - name: Run tests
+        shell: bash
+        env:
+          DISPLAY: ${{ matrix.display }}
+        run: |
+          set -euo pipefail
+          PY=python
+          if [ "$RUNNER_OS" = "Linux" ]; then PY=python3; fi
+          "$PY" --version
+          "$PY" -c "import tkinter; print('Tk', tkinter.TkVersion)"
+          "$PY" -m unittest discover -s tests -v
+
+  build:
+    name: Build (${{ matrix.asset }})
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            asset: OpenScreenTime.exe
+            display: ""
+          - os: ubuntu-22.04
+            asset: OpenScreenTime-linux-x86_64
+            display: ""
+          - os: macos-14
+            asset: OpenScreenTime-macos-arm64.zip
+            display: ""
+          - os: macos-15-intel
+            asset: OpenScreenTime-macos-x64.zip
+            display: ""
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python (Windows / macOS)
+        if: runner.os != 'Linux'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Python 3.12 with Tk (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo add-apt-repository -y ppa:deadsnakes/ppa
+          sudo apt-get update
+          sudo apt-get install -y python3.12 python3.12-venv python3.12-tk
+          python3.12 -m venv .venv
+          .venv/bin/python -c "import tkinter; print('Tk', tkinter.TkVersion)"
+
+      - name: Build
+        shell: bash
+        run: |
+          set -euo pipefail
+          PY=python
+          if [ "$RUNNER_OS" = "Linux" ]; then PY=.venv/bin/python; fi
+          "$PY" -c "import tkinter; print('Tk', tkinter.TkVersion)"
+          "$PY" -m pip install --upgrade pip pyinstaller
+          "$PY" build.py
+
+      - name: Package and smoke-test
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            cp dist/OpenScreenTime.exe release/OpenScreenTime.exe
+            ./release/OpenScreenTime.exe --version
+          elif [ "$RUNNER_OS" = "macOS" ]; then
+            if [ "$(uname -m)" = "arm64" ]; then ASSET=OpenScreenTime-macos-arm64.zip; else ASSET=OpenScreenTime-macos-x64.zip; fi
+            ditto -c -k --keepParent dist/OpenScreenTime.app "release/$ASSET"
+            ./dist/OpenScreenTime.app/Contents/MacOS/OpenScreenTime --version
+          else
+            cp dist/OpenScreenTime release/OpenScreenTime-linux-x86_64
+            chmod +x release/OpenScreenTime-linux-x86_64
+            ./release/OpenScreenTime-linux-x86_64 --version
+          fi
+          ls -la release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: release/*
+          retention-days: 7
+          if-no-files-found: error

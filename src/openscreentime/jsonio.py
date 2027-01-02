@@ -1,4 +1,4 @@
-"""Atomic JSON file helpers. All persistent state goes through here."""
+"""Atomic file helpers. All persistent state goes through here."""
 from __future__ import annotations
 
 import json
@@ -17,15 +17,14 @@ def read_json(path: Path) -> Any | None:
         return None
 
 
-def write_json_atomic(path: Path, data: Any) -> None:
-    """Write JSON to a sibling temp file, fsync it, then replace the target in one step."""
+def write_bytes_atomic(path: Path, data: bytes) -> None:
+    """Write bytes to a sibling temp file, fsync it, then replace the target in one step."""
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=str(path.parent))
     tmp = Path(tmp_name)
     try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
-            json.dump(data, fh, ensure_ascii=False, indent=1)
-            fh.write("\n")
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
             fh.flush()
             os.fsync(fh.fileno())
         os.replace(tmp, path)
@@ -35,3 +34,9 @@ def write_json_atomic(path: Path, data: Any) -> None:
         except OSError:
             pass
         raise
+
+
+def write_json_atomic(path: Path, data: Any) -> None:
+    """Write JSON to a sibling temp file, fsync it, then replace the target in one step."""
+    text = json.dumps(data, ensure_ascii=False, indent=1) + "\n"
+    write_bytes_atomic(path, text.encode("utf-8"))

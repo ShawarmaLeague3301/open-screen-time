@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import sys
 import tempfile
 import unittest
@@ -105,11 +106,13 @@ class TrackerTests(unittest.TestCase):
         self.assertIsNone(self.tick_after(5.0))
 
     def test_ignored_apps_are_skipped_case_insensitively(self) -> None:
-        self.settings.ignored_apps = ["slack.exe"]
-        self.probe.app = "Slack.EXE"
+        ignored = "slack.exe" if os.name == "nt" else "slack"
+        upper = "Slack.EXE" if os.name == "nt" else "Slack"
+        self.settings.ignored_apps = [ignored]
+        self.probe.app = upper
         self.tracker.tick()
         self.assertIsNone(self.tick_after(5.0))
-        self.probe.app = "slack"
+        self.probe.app = ignored
         self.assertIsNone(self.tick_after(5.0))
         self.probe.app = "Code.exe"
         self.assertEqual(self.tick_after(5.0), "Code.exe")

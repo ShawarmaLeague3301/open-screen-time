@@ -15,7 +15,7 @@ def main(argv: list[str] | None = None) -> int:
         prog="open-screen-time",
         description=f"{APP_NAME} — privacy-first, offline screen time tracker",
     )
-    parser.add_argument("--minimized", action="store_true", help="start hidden in the system tray")
+    parser.add_argument("--minimized", action="store_true", help="start hidden in the tray when one is available")
     parser.add_argument("--data-dir", metavar="PATH", help="store data in PATH instead of the default location")
     parser.add_argument("--version", action="version", version=f"{APP_NAME} {__version__}")
     args = parser.parse_args(argv)
@@ -23,7 +23,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.data_dir:
         os.environ[ENV_DATA_DIR] = str(Path(args.data_dir).expanduser())
 
-    guard = InstanceGuard()
+    guard = InstanceGuard(data_dir())
     if not guard.acquire():
         return 0
     try:

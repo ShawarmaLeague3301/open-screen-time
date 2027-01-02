@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -18,6 +19,9 @@ from openscreentime.settings import (  # noqa: E402
     load_settings,
     save_settings,
 )
+
+WINDOWS = os.name == "nt"
+MACOS = sys.platform == "darwin"
 
 
 class SettingsTests(unittest.TestCase):
@@ -90,15 +94,24 @@ class SettingsTests(unittest.TestCase):
         self.assertTrue(loaded.close_to_tray)
 
     def test_canonical_app_name(self) -> None:
-        self.assertEqual(canonical_app_name("Chrome"), "chrome.exe")
+        self.assertEqual(canonical_app_name("Chrome"), "chrome.exe" if WINDOWS else "chrome")
         self.assertEqual(canonical_app_name(r"C:\Program Files\App\Tool.EXE"), "tool.exe")
+        self.assertEqual(canonical_app_name("/usr/bin/Slack"), "slack.exe" if WINDOWS else "slack")
+        self.assertEqual(canonical_app_name("/Applications/Notes.app"), "notes" if MACOS else "notes.app")
         self.assertEqual(canonical_app_name("  Slack.exe  "), "slack.exe")
         self.assertEqual(canonical_app_name(""), "")
         self.assertEqual(canonical_app_name("   "), "")
 
     def test_ignored_apps_are_deduplicated_and_canonicalised(self) -> None:
         s = Settings(ignored_apps=["Slack", "slack.exe", "  ", "Teams.EXE", 42]).normalized()  # type: ignore[list-item]
-        self.assertEqual(s.ignored_apps, ["slack.exe", "teams.exe"])
+        if WINDOWS:
+            self.assertEqual(s.ignored_apps, ["slack.exe", "teams.exe"])
+        else:
+            self.assertEqual(s.ignored_apps, ["slack", "slack.exe", "teams.exe"])
+
+    def test_system_ignored_covers_every_desktop_shell(self) -> None:
+        for name in ("applicationframehost.exe", "searchhost.exe", "windowserver", "dock", "gnome-shell", "plasmashell"):
+            self.assertIn(name, SYSTEM_IGNORED_APPS)
 
 
 if __name__ == "__main__":

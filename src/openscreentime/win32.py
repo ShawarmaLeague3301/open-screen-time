@@ -92,3 +92,27 @@ def own_process_names() -> tuple[str, ...]:
     if getattr(sys, "frozen", False) and sys.executable:
         names.add(os.path.basename(sys.executable))
     return tuple(sorted(names))
+
+
+def detect_dark() -> bool:
+    """True when the Windows app theme is dark."""
+    if not IS_WINDOWS:
+        return False
+    try:
+        import winreg
+
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") as key:
+            value, _ = winreg.QueryValueEx(key, "AppsUseLightTheme")
+        return not bool(value)
+    except OSError:
+        return False
+
+
+def open_folder(path) -> None:
+    """Open the folder in File Explorer; raises OSError when the shell refuses."""
+    if not IS_WINDOWS:
+        raise OSError("opening folders is only supported on Windows here")
+    startfile = getattr(os, "startfile", None)
+    if startfile is None:
+        raise OSError("not supported on this system")
+    startfile(str(path))

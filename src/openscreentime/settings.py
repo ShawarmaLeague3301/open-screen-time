@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -13,8 +14,9 @@ DEFAULT_IDLE_MIN = 3
 DEFAULT_RETENTION_DAYS = 90
 
 # Desktop-shell infrastructure is never real user activity. These are excluded by the
-# tracker itself and are not user-facing ignore entries.
-SYSTEM_IGNORED_APPS: frozenset[str] = frozenset(
+# tracker itself and are not user-facing ignore entries. Names are stored in canonical
+# form: Windows shell hosts keep their .exe, macOS and Linux shell processes do not.
+WINDOWS_SHELL_APPS: frozenset[str] = frozenset(
     {
         "applicationframehost.exe",
         "shellexperiencehost.exe",
@@ -25,6 +27,39 @@ SYSTEM_IGNORED_APPS: frozenset[str] = frozenset(
         "lockapp.exe",
     }
 )
+MACOS_SHELL_APPS: frozenset[str] = frozenset(
+    {
+        "controlcenter",
+        "coreservicesuiagent",
+        "dock",
+        "loginwindow",
+        "notificationcenter",
+        "screencaptureui",
+        "spotlight",
+        "systemuiserver",
+        "windowserver",
+    }
+)
+LINUX_SHELL_APPS: frozenset[str] = frozenset(
+    {
+        "cinnamon",
+        "gnome-shell",
+        "i3lock",
+        "kscreenlocker_greet",
+        "kwin_wayland",
+        "kwin_x11",
+        "lxqt-panel",
+        "mate-panel",
+        "mutter",
+        "plasmashell",
+        "swaylock",
+        "xfce4-panel",
+        "xfdesktop",
+        "xflock4",
+        "xsecurelock",
+    }
+)
+SYSTEM_IGNORED_APPS: frozenset[str] = WINDOWS_SHELL_APPS | MACOS_SHELL_APPS | LINUX_SHELL_APPS
 
 # The user's own ignore list starts empty; every app is counted until one is ignored.
 DEFAULT_IGNORED_APPS: tuple[str, ...] = ()
@@ -36,14 +71,21 @@ def clamp(value: int, bounds: tuple[int, int]) -> int:
 
 
 def canonical_app_name(name: object) -> str:
-    """Normalise an ignore-list entry: basename only, lowercase, always with .exe."""
+    """Normalise an ignore-list entry to the platform's app identity.
+
+    Basename only, lowercase, both path separators stripped. On Windows the .exe
+    suffix is implied when missing (the platform the format was defined on); on macOS
+    a bundle's .app suffix is dropped; on Linux the executable basename stands alone.
+    """
     if not isinstance(name, str):
         return ""
-    base = os.path.basename(name.strip()).strip().lower()
+    base = name.strip().replace("\\", "/").rsplit("/", 1)[-1].strip().lower()
     if not base:
         return ""
-    if "." not in base:
-        base += ".exe"
+    if os.name == "nt":
+        return base if "." in base else base + ".exe"
+    if sys.platform == "darwin" and base.endswith(".app"):
+        base = base[:-4].strip()
     return base
 
 
@@ -77,7 +119,7 @@ class Settings:
     idle_min: int = DEFAULT_IDLE_MIN
     retention_days: int = DEFAULT_RETENTION_DAYS
     ignored_apps: list[str] = field(default_factory=lambda: list(DEFAULT_IGNORED_APPS))
-    start_with_windows: bool = False  # opt-in only; the registry is the source of truth
+    start_with_windows: bool = False  # opt-in only; the OS startup entry is the source of truth
     close_to_tray: bool = True
     paused: bool = False
 

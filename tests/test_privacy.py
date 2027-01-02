@@ -87,8 +87,13 @@ class SourceScanTests(unittest.TestCase):
     def test_core_modules_import_without_side_effects(self) -> None:
         import openscreentime  # noqa: F401
         import openscreentime.autostart  # noqa: F401
+        import openscreentime.host  # noqa: F401
+        import openscreentime.jsonio  # noqa: F401
+        import openscreentime.linux  # noqa: F401
+        import openscreentime.macos  # noqa: F401
         import openscreentime.paths  # noqa: F401
         import openscreentime.settings  # noqa: F401
+        import openscreentime.single_instance  # noqa: F401
         import openscreentime.store  # noqa: F401
         import openscreentime.tracker  # noqa: F401
         import openscreentime.tray  # noqa: F401

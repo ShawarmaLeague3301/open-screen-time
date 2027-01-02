@@ -1,9 +1,9 @@
 """Tkinter dashboard styled after the EarnFM Screen Time shell. One window; no web content; no network.
 
 Design tokens mirror the original stylesheet: warm neutral surfaces, one green accent,
-Segoe UI Variable, 12/13/15/20/44 px type scale, 4/8/12 px radii. Layout: header with
-Today / Week / Settings tabs, a scrolling view, settings cards, toast, confirm dialog.
-Light and dark palettes follow the Windows app theme.
+Segoe UI Variable (Helvetica Neue on macOS, Cantarell/DejaVu on Linux), 12/13/15/20/44 px
+type scale, 4/8/12 px radii. Layout: header with Today / Week / Settings tabs, a scrolling
+view, settings cards, toast, confirm dialog. Light and dark palettes follow the system app theme.
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from tkinter import font as tkfont
 from typing import Callable
 
 from . import __version__
-from . import autostart, win32
+from . import autostart, host
 from .jsonio import write_json_atomic
 from .paths import resource_path
 from .settings import IDLE_MIN_RANGE, canonical_app_name, clamp, load_settings, save_settings
@@ -111,7 +111,33 @@ TXT = {
     "openFailed": "Couldn't open the folder. {error}",
     "cancel": "Cancel",
     "notResponding": "Couldn't change that. Windows refused the registry change.",
+    "settingsTrackHintNoTray": "Turn off to pause counting until you turn it back on",
+    "startupTitle": "Windows",
+    "startupFailed": "Couldn't change that. Windows refused the registry change.",
 }
+
+# Platform wording. Windows keeps every string exactly as shipped in 0.1.0.
+if not host.IS_WINDOWS:
+    TXT.update({
+        "emptyHint": "Use your computer as usual and your time shows up here.",
+        "weekEmptyHint": "Each day you use your computer adds a column here.",
+        "pruneBody": "Older days are deleted from this computer now. This can't be undone.",
+        "deleteBody": "Every recorded day on this computer is deleted, including today. This can't be undone.",
+        "privacy": "Your screen time is saved on this computer. Window titles are never recorded.",
+        "folderHint": "Days, settings and state, saved on this computer only",
+        "startupTitle": "Startup",
+        "autostart": "Start at login",
+    })
+if host.IS_MACOS:
+    TXT.update({
+        "autostartHint": "Opens when you sign in to this Mac",
+        "startupFailed": "Couldn't change that. The login item couldn't be written.",
+    })
+elif host.IS_LINUX:
+    TXT.update({
+        "autostartHint": "Opens when you sign in to your desktop",
+        "startupFailed": "Couldn't change that. The startup entry couldn't be written.",
+    })
 
 
 @dataclass(frozen=True)
@@ -145,17 +171,8 @@ DARK = Theme(
 
 
 def detect_dark() -> bool:
-    """True when the Windows app theme is dark (the CSS prefers-color-scheme equivalent)."""
-    if os.name != "nt":
-        return False
-    try:
-        import winreg
-
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") as key:
-            value, _ = winreg.QueryValueEx(key, "AppsUseLightTheme")
-        return not bool(value)
-    except OSError:
-        return False
+    """True when the system app theme is dark (the CSS prefers-color-scheme equivalent)."""
+    return host.detect_dark()
 
 
 def enable_dpi_awareness() -> None:
@@ -200,7 +217,8 @@ def retention_label(n: int) -> str:
 
 
 def friendly_app_name(exe: str) -> str:
-    stem = exe[:-4] if exe.lower().endswith(".exe") else exe
+    lower = exe.lower()
+    stem = exe[:-4] if lower.endswith(".exe") or lower.endswith(".app") else exe
     if not stem:
         return exe
     return stem[0].upper() + stem[1:]
@@ -708,14 +726,17 @@ class ScrollArea(tk.Frame):
         self.bar.bind("<B1-Motion>", self._bar_drag)
         self.bar.bind("<ButtonRelease-1>", lambda _e: setattr(self, "_drag", None))
         win.root.bind_all("<MouseWheel>", self._on_wheel, add="+")
+        win.root.bind_all("<Button-4>", self._on_wheel_up, add="+")
+        win.root.bind_all("<Button-5>", self._on_wheel_down, add="+")
         self.bind("<Destroy>", self._on_destroy)
 
     def _on_destroy(self, event: tk.Event) -> None:
         if event.widget is self:
-            try:
-                self.win.root.unbind_all("<MouseWheel>")
-            except tk.TclError:
-                pass
+            for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+                try:
+                    self.win.root.unbind_all(sequence)
+                except tk.TclError:
+                    pass
 
     def _on_body(self, _event: tk.Event | None = None) -> None:
         h = self.body.winfo_reqheight()
@@ -775,13 +796,27 @@ class ScrollArea(tk.Frame):
         self._offset = 0.0
         self._set_offset(0.0)
 
-    def _on_wheel(self, event: tk.Event) -> None:
+    def _scroll_notches(self, event: tk.Event, notches: float) -> None:
         if not self.winfo_exists() or self._content_h <= self._view_h:
             return
         x0, y0 = self.winfo_rootx(), self.winfo_rooty()
         if not (x0 <= event.x_root < x0 + self.winfo_width() and y0 <= event.y_root < y0 + self.winfo_height()):
             return
-        self._set_offset(self._offset - (event.delta / 120.0) * self.win.px(56))
+        self._set_offset(self._offset - notches * self.win.px(56))
+
+    def _on_wheel(self, event: tk.Event) -> None:
+        delta = event.delta
+        if delta == 0:
+            return
+        # Windows reports 120 units per notch; macOS reports small signed line counts.
+        notches = delta / 120.0 if abs(delta) >= 120 else float(delta)
+        self._scroll_notches(event, notches)
+
+    def _on_wheel_up(self, event: tk.Event) -> None:  # X11 Button-4
+        self._scroll_notches(event, 1.0)
+
+    def _on_wheel_down(self, event: tk.Event) -> None:  # X11 Button-5
+        self._scroll_notches(event, -1.0)
 
     def _bar_press(self, event: tk.Event) -> None:
         th = self.bar.winfo_height()
@@ -1078,7 +1113,7 @@ class WeekView(tk.Frame):
 
 
 class SettingsView(tk.Frame):
-    """Settings tab: Tracking, Ignored apps, History (as in the original), plus Windows and Your data."""
+    """Settings tab: Tracking, Ignored apps, History (as in the original), plus Startup and Your data."""
 
     def __init__(self, win: "MainWindow", parent: tk.Misc) -> None:
         super().__init__(parent, bg=win.theme.bg)
@@ -1111,7 +1146,7 @@ class SettingsView(tk.Frame):
         self._build_tracking()
         self._build_ignored()
         self._build_history()
-        self._build_windows()
+        self._build_startup()
         self._build_data()
 
     def _start_group(self, title: str) -> tuple[tk.Frame, Card]:
@@ -1149,10 +1184,11 @@ class SettingsView(tk.Frame):
         win = self.win
         t = win.theme
         wrapper, card = self._start_group(TXT["settingsTracking"])
+        track_hint = TXT["settingsTrackHint"] if TRAY_PLATFORM else TXT["settingsTrackHintNoTray"]
         Row(win, card.inner, TXT["settingsTrack"],
             lambda p: Switch(win, p, checked=not win.settings.paused,
                              on_change=lambda v: win.set_paused(not v), bg=t.surface),
-            TXT["settingsTrackHint"]).pack(fill="x")
+            track_hint).pack(fill="x")
         self._sep(card.inner)
         current = int(win.settings.idle_min)
         choices = sorted(set([2, 3, 5, 10, current]))
@@ -1276,11 +1312,11 @@ class SettingsView(tk.Frame):
                              bg=t.surface)).pack(fill="x")
         self._meta_note(wrapper, TXT["privacy"])
 
-    def _build_windows(self) -> None:
+    def _build_startup(self) -> None:
         win = self.win
         t = win.theme
-        wrapper, card = self._start_group(TXT["windowsTitle"])
-        available = autostart.IS_WINDOWS
+        wrapper, card = self._start_group(TXT["startupTitle"])
+        available = autostart.AVAILABLE
 
         def on_autostart(value: bool) -> bool:
             want = bool(value)
@@ -1296,7 +1332,7 @@ class SettingsView(tk.Frame):
             if err is not None:
                 win.toast(TXT["changeFailed"].format(error=err))
             elif actual != want:
-                win.toast(TXT["notResponding"])
+                win.toast(TXT["startupFailed"])
             else:
                 win.toast(TXT["saved"])
             win.root.after_idle(self.refresh)
@@ -1313,10 +1349,11 @@ class SettingsView(tk.Frame):
             lambda p: Switch(win, p, checked=win.settings.start_with_windows, on_change=on_autostart,
                              bg=t.surface, disabled=not available),
             TXT["autostartHint"]).pack(fill="x")
-        self._sep(card.inner)
-        Row(win, card.inner, TXT["trayKeep"],
-            lambda p: Switch(win, p, checked=win.settings.close_to_tray, on_change=on_tray, bg=t.surface),
-            TXT["trayKeepHint"]).pack(fill="x")
+        if TRAY_PLATFORM:
+            self._sep(card.inner)
+            Row(win, card.inner, TXT["trayKeep"],
+                lambda p: Switch(win, p, checked=win.settings.close_to_tray, on_change=on_tray, bg=t.surface),
+                TXT["trayKeepHint"]).pack(fill="x")
 
     def _build_data(self) -> None:
         win = self.win
@@ -1362,10 +1399,7 @@ class SettingsView(tk.Frame):
     def _open_folder(self) -> None:
         win = self.win
         try:
-            opener = getattr(os, "startfile", None)
-            if opener is None:
-                raise OSError("not supported on this system")
-            opener(str(win.base))
+            host.open_folder(win.base)
         except OSError as exc:
             win.toast(TXT["openFailed"].format(error=exc))
 
@@ -1377,14 +1411,14 @@ class MainWindow:
         self.root = root
         self.base = Path(base)
         self.settings = load_settings(self.base)
-        self.settings.start_with_windows = autostart.is_enabled()  # the registry is the truth
+        self.settings.start_with_windows = autostart.is_enabled()  # the OS startup entry is the truth
         if not (self.base / "settings.json").exists():
             try:
                 save_settings(self.base, self.settings)  # make the defaults visible on disk
             except OSError:
                 pass
         self.history = History(self.base, retention_days=self.settings.retention_days)
-        self.tracker = Tracker(self.history, self.settings, win32.probe, own_apps=win32.own_process_names())
+        self.tracker = Tracker(self.history, self.settings, host.probe, own_apps=host.own_process_names())
         self.dark = detect_dark()
         self.theme = DARK if self.dark else LIGHT
         self.scale = 1.0
@@ -1393,6 +1427,7 @@ class MainWindow:
         self._body_family = "TkDefaultFont"
         self._display_family = "TkDefaultFont"
         self.tray: Tray | None = None
+        self._icon_image: tk.PhotoImage | None = None
         self._queue: queue.Queue[str] = queue.Queue()
         self._last_flush = time.monotonic()
         self._last_refresh = 0.0
@@ -1454,8 +1489,17 @@ class MainWindow:
                     return name
             return fallback
 
-        self._display_family = pick(("Segoe UI Variable Display", "Segoe UI"))
-        self._body_family = pick(("Segoe UI Variable Text", "Segoe UI"))
+        if host.IS_MACOS:
+            display_names = ("Helvetica Neue", "Helvetica")
+            body_names = ("Helvetica Neue", "Helvetica")
+        elif host.IS_LINUX:
+            display_names = ("Cantarell", "Ubuntu", "Noto Sans", "DejaVu Sans", "Liberation Sans")
+            body_names = display_names
+        else:
+            display_names = ("Segoe UI Variable Display", "Segoe UI")
+            body_names = ("Segoe UI Variable Text", "Segoe UI")
+        self._display_family = pick(display_names)
+        self._body_family = pick(body_names)
 
     def font(self, size: int, weight: str = "normal", *, display: bool = False, underline: bool = False) -> tkfont.Font:
         family = self._display_family if display else self._body_family
@@ -1471,8 +1515,12 @@ class MainWindow:
         root.title(TXT["header"])
         root.configure(bg=self.theme.bg)
         try:
-            root.iconbitmap(str(resource_path("icon.ico")))
-        except tk.TclError:
+            if host.IS_WINDOWS:
+                root.iconbitmap(str(resource_path("icon.ico")))
+            else:
+                self._icon_image = tk.PhotoImage(file=str(resource_path("icon.png")))
+                root.iconphoto(True, self._icon_image)
+        except (tk.TclError, OSError):
             pass
         sw = max(1, root.winfo_screenwidth())
         sh = max(1, root.winfo_screenheight())

@@ -4,19 +4,23 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "open-screen-time"
-version = "0.1.0"
-description = "Privacy-first, offline, open-source screen time tracker for Windows"
+version = "0.2.0"
+description = "Privacy-first, offline, open-source screen time tracker for Windows, macOS and Linux"
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
 authors = [{ name = "Open Screen Time contributors" }]
-keywords = ["screen-time", "productivity", "privacy", "offline", "windows"]
+keywords = ["screen-time", "productivity", "privacy", "offline", "windows", "macos", "linux"]
 classifiers = [
     "Development Status :: 4 - Beta",
+    "Environment :: MacOS X",
     "Environment :: Win32 (MS Windows)",
+    "Environment :: X11 Applications",
     "Intended Audience :: End Users/Desktop",
     "License :: OSI Approved :: MIT License",
+    "Operating System :: MacOS",
     "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3",
 ]
 dependencies = []
