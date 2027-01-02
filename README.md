@@ -4,6 +4,10 @@ A privacy-first, fully offline, open-source screen time tracker for **Windows, m
 
 Zero runtime dependencies: Python 3.11+ standard library and Tk only. No network code, no telemetry, no accounts, no bundled SDKs, no background services.
 
+[![Play the Open Screen Time promo (58 s)](assets/promo-poster.jpg)](assets/promo.mp4)
+
+*Promo — 58 s, 1080p MP4, 13 MB: [assets/promo.mp4](assets/promo.mp4). Cut at v0.1.0 on Windows; the same interface now ships on macOS and Linux.*
+
 The window mirrors the EarnFM "Screen Time" app it replaces: the same warm neutral surfaces, single green accent, Segoe UI Variable (Helvetica Neue on macOS, Cantarell / DejaVu Sans on Linux), light and dark palettes that follow the system app theme, and the same Today / Week / Settings layout — with its own name in the header, window title (and Windows tray), and every line underneath local and open.
 
 ## Why this exists
