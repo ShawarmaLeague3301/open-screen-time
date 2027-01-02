@@ -23,7 +23,6 @@ _msg_cache: dict = {}
 _cg = None
 _cg_failed = False
 
-
 _FRAMEWORKS = (
     "/System/Library/Frameworks/Foundation.framework/Foundation",
     "/System/Library/Frameworks/AppKit.framework/AppKit",
@@ -70,7 +69,11 @@ def _sel(name: str):
 
 
 def _send(restype, *argtypes):
-    """A typed view of objc_msgSend: each call signature needs its own ABI cast."""
+    """A typed view of objc_msgSend: every call shape needs its own ABI cast.
+
+    The fixed leading arguments are the receiver (id) and the selector (SEL); argtypes
+    are only the method's own arguments.
+    """
     key = (restype, argtypes)
     fn = _msg_cache.get(key)
     if fn is None:
@@ -90,12 +93,13 @@ class _AutoreleasePool:
     def __enter__(self) -> "_AutoreleasePool":
         cls = _cls("NSAutoreleasePool")
         if cls is not None:
-            self._pool = _send(_ID, _ID)(_send(_ID, _ID)(cls, _sel("alloc")), _sel("init"))
+            allocated = _send(_ID)(cls, _sel("alloc"))
+            self._pool = _send(_ID)(allocated, _sel("init"))
         return self
 
     def __exit__(self, *_exc) -> bool:
         if self._pool:
-            _send(None, _ID)(self._pool, _sel("drain"))
+            _send(None)(self._pool, _sel("drain"))
             self._pool = None
         return False
 
@@ -110,7 +114,7 @@ def _ns(text: str):
 def _nsstr(ns) -> str | None:
     if not ns:
         return None
-    raw = _send(ctypes.c_char_p, _ID)(ns, _sel("UTF8String"))
+    raw = _send(ctypes.c_char_p)(ns, _sel("UTF8String"))
     if not raw:
         return None
     return raw.decode("utf-8", "replace")
@@ -122,25 +126,25 @@ def _frontmost() -> tuple[str | None, int]:
         ws_cls = _cls("NSWorkspace")
         if ws_cls is None:
             return None, 0
-        workspace = _send(_ID, _ID)(ws_cls, _sel("sharedWorkspace"))
-        app = _send(_ID, _ID)(workspace, _sel("frontmostApplication"))
+        workspace = _send(_ID)(ws_cls, _sel("sharedWorkspace"))
+        app = _send(_ID)(workspace, _sel("frontmostApplication"))
         if not app:
             return None, 0
-        pid = int(_send(ctypes.c_int, _ID)(app, _sel("processIdentifier")))
+        pid = int(_send(ctypes.c_int)(app, _sel("processIdentifier")))
         name: str | None = None
-        bundle = _send(_ID, _ID)(app, _sel("bundleURL"))
+        bundle = _send(_ID)(app, _sel("bundleURL"))
         if bundle:
-            last = _send(_ID, _ID)(bundle, _sel("lastPathComponent"))
+            last = _send(_ID)(bundle, _sel("lastPathComponent"))
             raw = _nsstr(last)
             if raw:
                 name = raw[:-4] if raw.lower().endswith(".app") else raw
         if not name:
-            exe = _send(_ID, _ID)(app, _sel("executableURL"))
+            exe = _send(_ID)(app, _sel("executableURL"))
             if exe:
-                last = _send(_ID, _ID)(exe, _sel("lastPathComponent"))
+                last = _send(_ID)(exe, _sel("lastPathComponent"))
                 name = _nsstr(last) or None
         if not name:
-            name = _nsstr(_send(_ID, _ID)(app, _sel("localizedName"))) or None
+            name = _nsstr(_send(_ID)(app, _sel("localizedName"))) or None
         return name, pid
 
 
@@ -196,7 +200,7 @@ def detect_dark() -> bool:
             defaults_cls = _cls("NSUserDefaults")
             if defaults_cls is None:
                 return False
-            defaults = _send(_ID, _ID)(defaults_cls, _sel("standardUserDefaults"))
+            defaults = _send(_ID)(defaults_cls, _sel("standardUserDefaults"))
             style = _send(_ID, ctypes.c_void_p)(defaults, _sel("stringForKey:"), _ns("AppleInterfaceStyle"))
             return _nsstr(style) == "Dark"
     except Exception:
@@ -214,6 +218,6 @@ def open_folder(path) -> None:
             raise OSError("AppKit is unavailable")
         ns_path = _ns(str(path))
         url = _send(_ID, _ID)(url_cls, _sel("fileURLWithPath:"), ns_path)
-        workspace = _send(_ID, _ID)(ws_cls, _sel("sharedWorkspace"))
+        workspace = _send(_ID)(ws_cls, _sel("sharedWorkspace"))
         if not _send(ctypes.c_bool, _ID)(workspace, _sel("openURL:"), url):
             raise OSError("Finder refused to open the folder")
