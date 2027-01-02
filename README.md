@@ -122,6 +122,7 @@ python tools\make_icon.py    # regenerate assets\icon.ico, icon.png, icon.icns (
 # macOS: emits dist/OpenScreenTime.app (icns icon, com.openscreentime.app bundle id)
 python3 -m pip install pyinstaller
 python3 build.py
+python3 build.py --target-arch arm64   # cross-build from a universal2 Python (python.org build)
 ```
 
 ```sh
@@ -133,7 +134,7 @@ python3 build.py
 ## Known limits
 
 - **Linux tracks X11 windows only.** On a Wayland session the app runs under XWayland: XWayland applications are tracked, Wayland-native windows are not visible to X11 and show no time. `libXss` (`libxss1` on Debian/Ubuntu) provides idle time; without it idle time reads 0 and only the pause switch stops counting. Theme detection reads GTK 3/4 and KDE config files; other desktops get the light palette.
-- **macOS builds are unsigned and not notarized.** Gatekeeper asks for right-click → Open on first launch, or clear the quarantine flag as shown above. Release builds are produced on GitHub's Apple-silicon and Intel runners.
+- **macOS builds are unsigned and not notarized.** Gatekeeper asks for right-click → Open on first launch, or clear the quarantine flag as shown above. Release builds are produced on GitHub's Intel macOS runner from python.org's universal2 Python: the Intel bundle is launched and checked end to end in CI, and the Apple-silicon bundle is the same build cross-targeted with `--target-arch arm64` and verified structurally (Mach-O architecture and `codesign --verify`).
 - **The tray icon is Windows-only.** On macOS and Linux closing the window quits the app, so tracking stops when the window is closed.
 - The app must be running to count. It does not backfill time while closed.
 - Time is attributed to the foreground window's application; minimized apps and background audio/video are not counted.

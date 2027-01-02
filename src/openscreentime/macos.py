@@ -24,14 +24,24 @@ _cg = None
 _cg_failed = False
 
 
+_FRAMEWORKS = (
+    "/System/Library/Frameworks/Foundation.framework/Foundation",
+    "/System/Library/Frameworks/AppKit.framework/AppKit",
+)
+
+
 def _objc():
-    """Load the Objective-C runtime once. Returns None when it cannot be loaded."""
+    """Load AppKit/Foundation and the Objective-C runtime once. None when unavailable."""
     global _lib, _lib_failed
     if _lib is not None:
         return _lib
     if _lib_failed:
         return None
     try:
+        # objc_getClass only sees classes whose framework is already mapped into the process;
+        # a plain Python process has not loaded AppKit until something asks for it.
+        for framework in _FRAMEWORKS:
+            ctypes.CDLL(framework)
         lib = ctypes.CDLL("/usr/lib/libobjc.A.dylib")
         lib.objc_getClass.argtypes = [ctypes.c_char_p]
         lib.objc_getClass.restype = _ID

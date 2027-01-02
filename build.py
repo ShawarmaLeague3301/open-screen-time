@@ -5,6 +5,7 @@ Usage:
     python -m pip install pyinstaller
     python build.py            # one-file: dist/OpenScreenTime.exe | .app | OpenScreenTime
     python build.py --onedir   # folder build under dist/
+    python build.py --target-arch arm64   # macOS only; needs python.org universal2 Python
 """
 from __future__ import annotations
 
@@ -38,7 +39,14 @@ def built_target(onedir: bool) -> Path:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Build Open Screen Time with PyInstaller")
     parser.add_argument("--onedir", action="store_true", help="emit a folder instead of a single executable")
+    parser.add_argument(
+        "--target-arch",
+        choices=("x86_64", "arm64", "universal2"),
+        help="macOS only: build for another architecture from a universal2 Python installation",
+    )
     args = parser.parse_args(argv)
+    if args.target_arch and sys.platform != "darwin":
+        parser.error("--target-arch is only valid on macOS")
 
     if shutil.which("pyinstaller") is None:
         try:
@@ -67,6 +75,8 @@ def main(argv: list[str] | None = None) -> int:
         cmd += ["--icon", str(icon)]
     if sys.platform == "darwin":
         cmd += ["--osx-bundle-identifier", "com.openscreentime.app"]
+        if args.target_arch:
+            cmd += ["--target-arch", args.target_arch]
     cmd += [
         "--paths",
         str(ROOT / "src"),

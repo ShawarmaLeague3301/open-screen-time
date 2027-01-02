@@ -20,6 +20,12 @@ class MacProbeTests(unittest.TestCase):
         self.assertTrue(sample.app is None or isinstance(sample.app, str))
         self.assertIsInstance(sample.is_self, bool)
 
+    def test_objc_bridge_round_trip(self) -> None:
+        self.assertIsNotNone(macos._cls("NSWorkspace"))
+        text = macos._ns("Open Screen Time")
+        self.assertIsNotNone(text)
+        self.assertEqual(macos._nsstr(text), "Open Screen Time")
+
     def test_idle_seconds_is_non_negative(self) -> None:
         self.assertGreaterEqual(macos.idle_seconds(), 0.0)
 

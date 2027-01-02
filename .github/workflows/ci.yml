@@ -20,7 +20,7 @@ jobs:
             display: ""
           - os: ubuntu-24.04
             display: ":99"
-          - os: macos-15
+          - os: macos-15-intel
             display: ""
     runs-on: ${{ matrix.os }}
     steps:
@@ -68,13 +68,20 @@ jobs:
         include:
           - os: windows-latest
             asset: OpenScreenTime.exe
+            target_arch: ""
           - os: ubuntu-22.04
             asset: OpenScreenTime-linux-x86_64
-          - os: macos-15
+            target_arch: ""
+          - os: macos-15-intel
             asset: OpenScreenTime-macos-arm64.zip
+            target_arch: arm64
           - os: macos-15-intel
             asset: OpenScreenTime-macos-x64.zip
+            target_arch: x86_64
     runs-on: ${{ matrix.os }}
+    env:
+      ASSET_NAME: ${{ matrix.asset }}
+      TARGET_ARCH: ${{ matrix.target_arch }}
     steps:
       - uses: actions/checkout@v4
 
@@ -103,7 +110,11 @@ jobs:
           "$PY" -c "import tkinter; print('Tk', tkinter.TkVersion)"
           "$PY" -m unittest discover -s tests
           "$PY" -m pip install --upgrade pip pyinstaller
-          "$PY" build.py
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            "$PY" build.py --target-arch "$TARGET_ARCH"
+          else
+            "$PY" build.py
+          fi
 
       - name: Package and smoke-test
         shell: bash
@@ -125,17 +136,32 @@ jobs:
               Write-Host "GUI smoke: window opened, settings.json written"
             '
           elif [ "$RUNNER_OS" = "macOS" ]; then
-            if [ "$(uname -m)" = "arm64" ]; then ASSET=OpenScreenTime-macos-arm64.zip; else ASSET=OpenScreenTime-macos-x64.zip; fi
-            ditto -c -k --keepParent dist/OpenScreenTime.app "release/$ASSET"
-            ./dist/OpenScreenTime.app/Contents/MacOS/OpenScreenTime --version
-            ./dist/OpenScreenTime.app/Contents/MacOS/OpenScreenTime --data-dir "$SMOKE_DIR" &
-            APP_PID=$!
-            sleep 8
-            if ! kill -0 "$APP_PID" 2>/dev/null; then wait "$APP_PID" || true; echo "GUI smoke: app exited early"; exit 1; fi
-            if [ ! -f "$SMOKE_DIR/settings.json" ]; then kill "$APP_PID" 2>/dev/null || true; echo "GUI smoke: settings.json missing"; exit 1; fi
-            kill "$APP_PID" 2>/dev/null || true
-            wait "$APP_PID" 2>/dev/null || true
-            echo "GUI smoke: window opened, settings.json written"
+            APP=dist/OpenScreenTime.app
+            BIN="$APP/Contents/MacOS/OpenScreenTime"
+            INFO=$(file "$BIN")
+            echo "$INFO"
+            if [ "$TARGET_ARCH" = "arm64" ]; then
+              echo "$INFO" | grep -q "arm64"
+              if echo "$INFO" | grep -q "x86_64"; then echo "expected an arm64-only binary"; exit 1; fi
+            else
+              echo "$INFO" | grep -q "x86_64"
+              if echo "$INFO" | grep -q "arm64"; then echo "expected an x86_64-only binary"; exit 1; fi
+            fi
+            codesign --verify --deep "$APP"
+            ditto -c -k --keepParent "$APP" "release/$ASSET_NAME"
+            if [ "$TARGET_ARCH" = "x86_64" ]; then
+              "$BIN" --version
+              "$BIN" --data-dir "$SMOKE_DIR" &
+              APP_PID=$!
+              sleep 8
+              if ! kill -0 "$APP_PID" 2>/dev/null; then wait "$APP_PID" || true; echo "GUI smoke: app exited early"; exit 1; fi
+              if [ ! -f "$SMOKE_DIR/settings.json" ]; then kill "$APP_PID" 2>/dev/null || true; echo "GUI smoke: settings.json missing"; exit 1; fi
+              kill "$APP_PID" 2>/dev/null || true
+              wait "$APP_PID" 2>/dev/null || true
+              echo "GUI smoke: window opened, settings.json written"
+            else
+              echo "arm64 bundle verified structurally (file arch + codesign); not runnable on the x64 runner"
+            fi
           else
             cp dist/OpenScreenTime release/OpenScreenTime-linux-x86_64
             chmod +x release/OpenScreenTime-linux-x86_64
